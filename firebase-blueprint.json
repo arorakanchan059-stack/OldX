@@ -1,0 +1,476 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and Aadhaar KYC verification status for OldX.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name shown on ads and chats."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email from Google Sign-In (PII, owner/admin only)."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Mandatory Indian mobile contact number (10-20 chars; visible to Admin and optionally to buyers if phoneVisibility is EVERYONE)."
+        },
+        "phoneVisibility": {
+          "type": "string",
+          "enum": ["NONE", "EVERYONE"],
+          "description": "Privacy setting controlling whether other users can view the contact number (NONE = No one can view, EVERYONE = Everyone can view)."
+        },
+        "city": {
+          "type": "string",
+          "description": "User preferred local city."
+        },
+        "state": {
+          "type": "string",
+          "description": "User state in India."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "ADMIN"],
+          "description": "Account role; client cannot self-promote."
+        },
+        "aadhaarStatus": {
+          "type": "string",
+          "enum": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"],
+          "description": "Government Aadhaar e-KYC verification state."
+        },
+        "aadhaarLast4": {
+          "type": "string",
+          "description": "Masked last 4 digits of Aadhaar number only (never raw 12 digits)."
+        },
+        "aadhaarHash": {
+          "type": "string",
+          "description": "Salted SHA-256 reference hash of Aadhaar for deduplication without storing raw Aadhaar."
+        },
+        "aadhaarFullName": {
+          "type": "string",
+          "description": "Full name as printed on Aadhaar card submitted for verification."
+        },
+        "aadhaarCity": {
+          "type": "string",
+          "description": "City on Aadhaar submission."
+        },
+        "aadhaarState": {
+          "type": "string",
+          "description": "State on Aadhaar submission."
+        },
+        "aadhaarAddress": {
+          "type": "string",
+          "description": "Residential address as printed on Aadhaar card (owner/admin only for trust & safety)."
+        },
+        "aadhaarMethod": {
+          "type": "string",
+          "enum": ["DIGILOCKER", "UIDAI_OFFLINE_KYC"],
+          "description": "Verification workflow channel chosen by the user (DigiLocker or UIDAI e-Aadhaar)."
+        },
+        "aadhaarRejectionReason": {
+          "type": "string",
+          "description": "Optional reason provided by admin when KYC is rejected."
+        },
+        "aadhaarVerifiedBy": {
+          "type": "string",
+          "description": "Admin UID who reviewed the KYC submission."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "email", "city", "state", "role", "aadhaarStatus", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Allowlist entry granting moderator/admin rights.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Admin Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Admin email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "ClassifiedAd": {
+      "title": "ClassifiedAd",
+      "description": "Second-hand item listing posted by an Aadhaar-verified seller and moderated by admins.",
+      "type": "object",
+      "properties": {
+        "sellerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the verified seller."
+        },
+        "sellerName": {
+          "type": "string",
+          "description": "Display name of the seller."
+        },
+        "sellerPhone": {
+          "type": "string",
+          "description": "Optional seller contact number populated only when the seller sets phoneVisibility to EVERYONE."
+        },
+        "sellerVerified": {
+          "type": "boolean",
+          "description": "Always true on creation; enforced against user aadhaarStatus == VERIFIED."
+        },
+        "title": {
+          "type": "string",
+          "description": "Listing headline (3-100 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed item description (10-1500 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MOBILES", "VEHICLES", "ELECTRONICS", "FURNITURE", "FASHION", "BOOKS", "PROPERTY", "APPLIANCES"],
+          "description": "Marketplace category."
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["LIKE_NEW", "GENTLY_USED", "FAIR", "REFURBISHED"],
+          "description": "Physical condition of the item."
+        },
+        "priceInr": {
+          "type": "integer",
+          "description": "Asking price in Indian Rupees (INR)."
+        },
+        "negotiable": {
+          "type": "boolean",
+          "description": "Whether the seller is open to offers."
+        },
+        "city": {
+          "type": "string",
+          "description": "City where the item is located."
+        },
+        "locality": {
+          "type": "string",
+          "description": "Neighborhood or area within the city."
+        },
+        "state": {
+          "type": "string",
+          "description": "Indian state or union territory."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Approximate latitude for distance-based filtering."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Approximate longitude for distance-based filtering."
+        },
+        "imageBase64": {
+          "type": "string",
+          "description": "Optional compressed JPEG photo thumbnail encoded as Base64."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING_APPROVAL", "PUBLISHED", "REJECTED", "SOLD"],
+          "description": "Moderation and publication lifecycle status."
+        },
+        "rejectionReason": {
+          "type": "string",
+          "description": "Optional reason provided by admin when rejecting an ad."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "Admin UID who approved or rejected the ad."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "sellerId",
+        "sellerName",
+        "sellerVerified",
+        "title",
+        "description",
+        "category",
+        "condition",
+        "priceInr",
+        "negotiable",
+        "city",
+        "locality",
+        "state",
+        "latitude",
+        "longitude",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Private real-time chat thread between a buyer and a seller for a specific published ad.",
+      "type": "object",
+      "properties": {
+        "adId": {
+          "type": "string",
+          "description": "Referenced ClassifiedAd document ID."
+        },
+        "adTitle": {
+          "type": "string",
+          "description": "Snapshot title of the ad."
+        },
+        "adPriceInr": {
+          "type": "integer",
+          "description": "Snapshot asking price of the ad in INR."
+        },
+        "adCity": {
+          "type": "string",
+          "description": "Snapshot city of the ad."
+        },
+        "buyerId": {
+          "type": "string",
+          "description": "UID of the buyer who initiated the chat."
+        },
+        "buyerName": {
+          "type": "string",
+          "description": "Display name of the buyer."
+        },
+        "sellerId": {
+          "type": "string",
+          "description": "UID of the seller who owns the ad."
+        },
+        "sellerName": {
+          "type": "string",
+          "description": "Display name of the seller."
+        },
+        "participantIds": {
+          "type": "array",
+          "description": "Two-element list [buyerId, sellerId] for authorization and scoped queries."
+        },
+        "lastMessage": {
+          "type": "string",
+          "description": "Preview of the latest message."
+        },
+        "lastSenderId": {
+          "type": "string",
+          "description": "UID of the latest message sender."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "adId",
+        "adTitle",
+        "adPriceInr",
+        "adCity",
+        "buyerId",
+        "buyerName",
+        "sellerId",
+        "sellerName",
+        "participantIds",
+        "lastMessage",
+        "lastSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Immutable message inside a buyer-seller chat thread with optional INR offer.",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "description": "Parent ChatThread document ID."
+        },
+        "senderId": {
+          "type": "string",
+          "description": "UID of the sender."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the sender."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body (1-1000 chars)."
+        },
+        "offerAmountInr": {
+          "type": "integer",
+          "description": "Optional price offer in INR."
+        },
+        "flaggedAbusive": {
+          "type": "boolean",
+          "description": "True when abusive language detector flagged this message for admin review."
+        },
+        "participantIds": {
+          "type": "array",
+          "description": "Denormalized [buyerId, sellerId] from parent chat for secure local list rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["chatId", "senderId", "senderName", "text", "participantIds", "createdAt"]
+    },
+    "FavoriteAd": {
+      "title": "FavoriteAd",
+      "description": "User's bookmarked ad reference.",
+      "type": "object",
+      "properties": {
+        "adId": {
+          "type": "string",
+          "description": "Referenced ClassifiedAd document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["adId", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "User-submitted ad/user report or automated abusive-language alert surfaced to the Admin Portal.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["AD_REPORT", "USER_REPORT", "ABUSE_ALERT"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["NORMAL", "HIGH"]
+        },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetUserName": { "type": "string" },
+        "adId": { "type": "string" },
+        "adTitle": { "type": "string" },
+        "chatId": { "type": "string" },
+        "reason": {
+          "type": "string",
+          "enum": ["SCAM_FRAUD", "PROHIBITED_ITEM", "FAKE_LISTING", "ABUSIVE_LANGUAGE", "HARASSMENT", "SPAM", "OTHER"]
+        },
+        "details": { "type": "string" },
+        "flaggedExcerpt": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "WARNED", "RESOLVED", "DISMISSED"]
+        },
+        "adminActionNote": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "severity", "reporterId", "reporterName", "targetUserId", "targetUserName", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Per-user blocklist entry hiding another user's listings and blocking chats.",
+      "type": "object",
+      "properties": {
+        "blockedUserId": { "type": "string" },
+        "blockedUserName": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUserId", "blockedUserName", "createdAt"]
+    },
+    "AdminWarning": {
+      "title": "AdminWarning",
+      "description": "Official warning notice issued by OldX Admin to a user for policy or abusive language violations.",
+      "type": "object",
+      "properties": {
+        "targetUserId": { "type": "string" },
+        "issuedBy": { "type": "string" },
+        "severity": {
+          "type": "string",
+          "enum": ["CAUTION", "FINAL_WARNING"]
+        },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "relatedReportId": { "type": "string" },
+        "acknowledged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "issuedBy", "severity", "title", "message", "acknowledged", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and Aadhaar e-KYC state, isolated to owner and admins."
+    },
+    "/users/{userId}/favorites/{adId}": {
+      "schema": { "$ref": "#/entities/FavoriteAd" },
+      "description": "Per-user saved/bookmarked classified ads."
+    },
+    "/users/{userId}/blockedUsers/{blockedUserId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Per-user private list of blocked users."
+    },
+    "/users/{userId}/warnings/{warningId}": {
+      "schema": { "$ref": "#/entities/AdminWarning" },
+      "description": "Official warnings sent by OldX Admin to the user."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin allowlist documents."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/ClassifiedAd" },
+      "description": "Local classifieds posted by Aadhaar-verified sellers; moderated before publication."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Private buyer-seller real-time chat conversations."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable chat messages within a buyer-seller thread."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "User ad/user reports and automated abusive-language alerts reviewed by admins."
+    }
+  }
+}

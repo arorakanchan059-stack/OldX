@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">OldX</string>
+    <string name="tagline_india">India\'s Aadhaar-Verified Local Marketplace</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_sell">Sell</string>
+    <string name="nav_my_ads">My Ads</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_admin">Review</string>
+    <string name="search_placeholder">Search mobiles, bikes, furniture...</string>
+    <string name="aadhaar_verified_badge">Aadhaar Verified</string>
+    <string name="chat_safety_banner">OldX Safety: Meet in public places, inspect before paying, and never share OTPs or UPI PINs.</string>
+    <string name="kyc_privacy_note">Privacy Guarantee: Only your masked last 4 digits and a one-way cryptographic hash are submitted for review. Your 12-digit Aadhaar is never stored.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "OldX",
+  "description": "Local second-hand marketplace for India with Aadhaar verification, location-based filtering, secure real-time chat, and ad moderation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

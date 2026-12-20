@@ -1,0 +1,519 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'niitschneider@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP) ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+             data.state is string && data.state.size() >= 2 && data.state.size() <= 60 &&
+             data.role in ['USER', 'ADMIN'] &&
+             data.aadhaarStatus in ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED'] &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+             (!('phoneVisibility' in data) || (data.phoneVisibility in ['NONE', 'EVERYONE'])) &&
+             (!('aadhaarLast4' in data) || (data.aadhaarLast4 is string && data.aadhaarLast4.matches('^[0-9]{4}$'))) &&
+             (!('aadhaarHash' in data) || (data.aadhaarHash is string && data.aadhaarHash.size() == 64 && data.aadhaarHash.matches('^[a-fA-F0-9]{64}$'))) &&
+             (!('aadhaarFullName' in data) || (data.aadhaarFullName is string && data.aadhaarFullName.size() >= 2 && data.aadhaarFullName.size() <= 80)) &&
+             (!('aadhaarCity' in data) || (data.aadhaarCity is string && data.aadhaarCity.size() >= 2 && data.aadhaarCity.size() <= 60)) &&
+             (!('aadhaarState' in data) || (data.aadhaarState is string && data.aadhaarState.size() >= 2 && data.aadhaarState.size() <= 60)) &&
+             (!('aadhaarAddress' in data) || (data.aadhaarAddress is string && data.aadhaarAddress.size() >= 5 && data.aadhaarAddress.size() <= 300)) &&
+             (!('aadhaarMethod' in data) || (data.aadhaarMethod in ['DIGILOCKER', 'UIDAI_OFFLINE_KYC'])) &&
+             (!('aadhaarRejectionReason' in data) || (data.aadhaarRejectionReason is string && data.aadhaarRejectionReason.size() <= 300)) &&
+             (!('aadhaarVerifiedBy' in data) || (data.aadhaarVerifiedBy is string && data.aadhaarVerifiedBy.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.uid is string && isValidId(data.uid) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAd(data) {
+      return data.sellerId is string && isValidId(data.sellerId) &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+             (!('sellerPhone' in data) || (data.sellerPhone is string && data.sellerPhone.size() <= 20)) &&
+             data.sellerVerified is bool && data.sellerVerified == true &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
+             data.category in ['MOBILES', 'VEHICLES', 'ELECTRONICS', 'FURNITURE', 'FASHION', 'BOOKS', 'PROPERTY', 'APPLIANCES'] &&
+             data.condition in ['LIKE_NEW', 'GENTLY_USED', 'FAIR', 'REFURBISHED'] &&
+             data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 100000000 &&
+             data.negotiable is bool &&
+             data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+             data.locality is string && data.locality.size() >= 2 && data.locality.size() <= 80 &&
+             data.state is string && data.state.size() >= 2 && data.state.size() <= 60 &&
+             (data.latitude is float || data.latitude is int) && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             (data.longitude is float || data.longitude is int) && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 160000)) &&
+             data.status in ['PENDING_APPROVAL', 'PUBLISHED', 'REJECTED', 'SOLD'] &&
+             (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChat(data) {
+      return data.adId is string && isValidId(data.adId) &&
+             data.adTitle is string && data.adTitle.size() >= 1 && data.adTitle.size() <= 100 &&
+             data.adPriceInr is int && data.adPriceInr >= 1 && data.adPriceInr <= 100000000 &&
+             data.adCity is string && data.adCity.size() >= 2 && data.adCity.size() <= 60 &&
+             data.buyerId is string && isValidId(data.buyerId) &&
+             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+             data.sellerId is string && isValidId(data.sellerId) &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+             data.buyerId != data.sellerId &&
+             data.participantIds is list && data.participantIds.size() == 2 &&
+             data.participantIds[0] is string && data.participantIds[1] is string &&
+             data.buyerId in data.participantIds && data.sellerId in data.participantIds &&
+             data.lastMessage is string && data.lastMessage.size() <= 1000 &&
+             data.lastSenderId is string && isValidId(data.lastSenderId) &&
+             data.lastSenderId in data.participantIds &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.chatId is string && isValidId(data.chatId) &&
+             data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             (!('offerAmountInr' in data) || (data.offerAmountInr is int && data.offerAmountInr >= 1 && data.offerAmountInr <= 100000000)) &&
+             (!('flaggedAbusive' in data) || data.flaggedAbusive is bool) &&
+             data.participantIds is list && data.participantIds.size() == 2 &&
+             data.participantIds[0] is string && data.participantIds[1] is string &&
+             data.senderId in data.participantIds &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidFavorite(data) {
+      return data.adId is string && isValidId(data.adId) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBlockedUser(data) {
+      return data.blockedUserId is string && isValidId(data.blockedUserId) &&
+             data.blockedUserName is string && data.blockedUserName.size() >= 1 && data.blockedUserName.size() <= 80 &&
+             (!('reason' in data) || (data.reason is string && data.reason.size() <= 200)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminWarning(data) {
+      return data.targetUserId is string && isValidId(data.targetUserId) &&
+             data.issuedBy is string && isValidId(data.issuedBy) &&
+             data.severity in ['CAUTION', 'FINAL_WARNING'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 600 &&
+             (!('relatedReportId' in data) || (data.relatedReportId is string && data.relatedReportId.size() <= 128)) &&
+             data.acknowledged is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSafetyReport(data) {
+      return data.type in ['AD_REPORT', 'USER_REPORT', 'ABUSE_ALERT'] &&
+             data.severity in ['NORMAL', 'HIGH'] &&
+             data.reporterId is string && isValidId(data.reporterId) &&
+             data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+             data.targetUserId is string && isValidId(data.targetUserId) &&
+             data.targetUserName is string && data.targetUserName.size() >= 1 && data.targetUserName.size() <= 80 &&
+             (!('adId' in data) || (data.adId is string && isValidId(data.adId))) &&
+             (!('adTitle' in data) || (data.adTitle is string && data.adTitle.size() >= 1 && data.adTitle.size() <= 100)) &&
+             (!('chatId' in data) || (data.chatId is string && isValidId(data.chatId))) &&
+             data.reason in ['SCAM_FRAUD', 'PROHIBITED_ITEM', 'FAKE_LISTING', 'ABUSIVE_LANGUAGE', 'HARASSMENT', 'SPAM', 'OTHER'] &&
+             data.details is string && data.details.size() >= 3 && data.details.size() <= 600 &&
+             (!('flaggedExcerpt' in data) || (data.flaggedExcerpt is string && data.flaggedExcerpt.size() >= 1 && data.flaggedExcerpt.size() <= 500)) &&
+             data.status in ['OPEN', 'WARNED', 'RESOLVED', 'DISMISSED'] &&
+             (!('adminActionNote' in data) || (data.adminActionNote is string && data.adminActionNote.size() <= 300)) &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. User Profiles & Aadhaar KYC (PII strictly isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role == 'USER' &&
+                       incoming().aadhaarStatus == 'UNVERIFIED' &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'city', 'state', 'role', 'aadhaarStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'phoneVisibility', 'city', 'state', 'role', 'aadhaarStatus', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().role == existing().role &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Owner updates basic profile fields (contact number mandatory; cannot touch KYC or role)
+                         (
+                           request.auth.uid == userId &&
+                           'phone' in incoming() &&
+                           incoming().phone is string &&
+                           incoming().phone.size() >= 10 &&
+                           incoming().phone.size() <= 20 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'phoneVisibility', 'city', 'state', 'updatedAt'])
+                         ) ||
+                           // Action 2: Owner submits masked Aadhaar KYC for admin review
+                         (
+                           request.auth.uid == userId &&
+                           existing().aadhaarStatus in ['UNVERIFIED', 'REJECTED'] &&
+                           incoming().aadhaarStatus == 'PENDING' &&
+                           'aadhaarLast4' in incoming() &&
+                           'aadhaarHash' in incoming() &&
+                           'aadhaarFullName' in incoming() &&
+                           'aadhaarAddress' in incoming() &&
+                           'aadhaarMethod' in incoming() &&
+                           'aadhaarCity' in incoming() &&
+                           'aadhaarState' in incoming() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'aadhaarStatus',
+                             'aadhaarLast4',
+                             'aadhaarHash',
+                             'aadhaarFullName',
+                             'aadhaarAddress',
+                             'aadhaarMethod',
+                             'aadhaarCity',
+                             'aadhaarState',
+                             'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Admin approves or rejects Aadhaar KYC
+                         (
+                           isAdmin() &&
+                           incoming().aadhaarStatus in ['VERIFIED', 'REJECTED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'aadhaarStatus',
+                             'aadhaarRejectionReason',
+                             'aadhaarVerifiedBy',
+                             'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+
+      // Per-user Favorites subcollection (ownership enforced by path wildcard)
+      match /favorites/{adId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(adId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(adId) &&
+                         request.auth.uid == userId &&
+                         incoming().adId == adId &&
+                         incoming().keys().hasAll(['adId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['adId', 'createdAt']) &&
+                         isValidFavorite(incoming()) &&
+                         exists(/databases/$(database)/documents/ads/$(adId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(adId) && request.auth.uid == userId;
+      }
+
+      // Per-user Blocked Users subcollection (strictly owner-isolated)
+      match /blockedUsers/{blockedUserId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(blockedUserId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(blockedUserId) &&
+                         request.auth.uid == userId &&
+                         blockedUserId != userId &&
+                         incoming().blockedUserId == blockedUserId &&
+                         incoming().keys().hasAll(['blockedUserId', 'blockedUserName', 'createdAt']) &&
+                         incoming().keys().hasOnly(['blockedUserId', 'blockedUserName', 'reason', 'createdAt']) &&
+                         isValidBlockedUser(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(blockedUserId) && request.auth.uid == userId;
+      }
+
+      // Per-user Official Admin Warnings subcollection
+      match /warnings/{warningId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(warningId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == userId || isBootstrappedAdmin());
+
+        allow create: if isAdmin() &&
+                         isValidId(userId) &&
+                         isValidId(warningId) &&
+                         incoming().targetUserId == userId &&
+                         incoming().issuedBy == request.auth.uid &&
+                         incoming().acknowledged == false &&
+                         incoming().keys().hasAll(['targetUserId', 'issuedBy', 'severity', 'title', 'message', 'acknowledged', 'createdAt']) &&
+                         incoming().keys().hasOnly(['targetUserId', 'issuedBy', 'severity', 'title', 'message', 'relatedReportId', 'acknowledged', 'createdAt']) &&
+                         isValidAdminWarning(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(warningId) &&
+                         request.auth.uid == userId &&
+                         isValidAdminWarning(incoming()) &&
+                         incoming().targetUserId == existing().targetUserId &&
+                         incoming().issuedBy == existing().issuedBy &&
+                         incoming().severity == existing().severity &&
+                         incoming().title == existing().title &&
+                         incoming().message == existing().message &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().acknowledged == true &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged']);
+
+        allow delete: if false;
+      }
+    }
+
+    // 2. Trusted Admin Allowlist
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() &&
+                       isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'createdAt']) &&
+                       isValidAdminRecord(incoming());
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    // 3. Classified Ads (Only Aadhaar-verified users can post; only admins can publish)
+    match /ads/{adId} {
+      allow get: if isSignedIn() && isValidId(adId) && (
+        existing().status == 'PUBLISHED' ||
+        existing().sellerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().status == 'PUBLISHED' ||
+        existing().sellerId == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(adId) &&
+                       incoming().sellerId == request.auth.uid &&
+                       incoming().status == 'PENDING_APPROVAL' &&
+                       incoming().sellerVerified == true &&
+                       incoming().keys().hasAll([
+                         'sellerId', 'sellerName', 'sellerVerified', 'title', 'description',
+                         'category', 'condition', 'priceInr', 'negotiable', 'city',
+                         'locality', 'state', 'latitude', 'longitude', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sellerId', 'sellerName', 'sellerPhone', 'sellerVerified', 'title', 'description',
+                         'category', 'condition', 'priceInr', 'negotiable', 'city',
+                         'locality', 'state', 'latitude', 'longitude', 'imageBase64',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAd(incoming()) &&
+                       exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                       get(/databases/$(database)/documents/users/$(request.auth.uid)).data.aadhaarStatus == 'VERIFIED';
+
+      allow update: if isSignedIn() &&
+                       isValidId(adId) &&
+                       isValidAd(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().sellerVerified == existing().sellerVerified &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().status != 'SOLD' || isAdmin()) &&
+                       (
+                         // Action 1: Admin approves, rejects, or moderates ad
+                         (
+                           isAdmin() &&
+                           incoming().status in ['PUBLISHED', 'REJECTED', 'PENDING_APPROVAL', 'SOLD'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'rejectionReason', 'reviewedBy', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Seller edits listing (always re-enters PENDING_APPROVAL)
+                         (
+                           existing().sellerId == request.auth.uid &&
+                           existing().status in ['PENDING_APPROVAL', 'REJECTED', 'PUBLISHED'] &&
+                           incoming().status == 'PENDING_APPROVAL' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'category', 'condition', 'priceInr',
+                             'negotiable', 'city', 'locality', 'state', 'latitude',
+                             'longitude', 'imageBase64', 'sellerPhone', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Seller marks published listing as SOLD
+                         (
+                           existing().sellerId == request.auth.uid &&
+                           existing().status == 'PUBLISHED' &&
+                           incoming().status == 'SOLD' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Action 4: Seller syncs contact number visibility on own non-SOLD ad
+                         (
+                           existing().sellerId == request.auth.uid &&
+                           incoming().status == existing().status &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['sellerPhone', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(adId) && (existing().sellerId == request.auth.uid || isAdmin());
+    }
+
+    // 4. Secure Real-Time Buyer-Seller Chats
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+
+      allow create: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().lastSenderId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'adId', 'adTitle', 'adPriceInr', 'adCity', 'buyerId', 'buyerName',
+                         'sellerId', 'sellerName', 'participantIds', 'lastMessage',
+                         'lastSenderId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'adId', 'adTitle', 'adPriceInr', 'adCity', 'buyerId', 'buyerName',
+                         'sellerId', 'sellerName', 'participantIds', 'lastMessage',
+                         'lastSenderId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidChat(incoming()) &&
+                       exists(/databases/$(database)/documents/ads/$(incoming().adId)) &&
+                       get(/databases/$(database)/documents/ads/$(incoming().adId)).data.status == 'PUBLISHED' &&
+                       get(/databases/$(database)/documents/ads/$(incoming().adId)).data.sellerId == incoming().sellerId;
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       isValidChat(incoming()) &&
+                       request.auth.uid in existing().participantIds &&
+                       incoming().lastSenderId == request.auth.uid &&
+                       incoming().adId == existing().adId &&
+                       incoming().adTitle == existing().adTitle &&
+                       incoming().adPriceInr == existing().adPriceInr &&
+                       incoming().adCity == existing().adCity &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().buyerName == existing().buyerName &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().sellerName == existing().sellerName &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Messages subcollection (denormalized participantIds for secure local list evaluation)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && request.auth.uid in existing().participantIds;
+        allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         incoming().chatId == chatId &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().keys().hasAll(['chatId', 'senderId', 'senderName', 'text', 'participantIds', 'createdAt']) &&
+                         incoming().keys().hasOnly(['chatId', 'senderId', 'senderName', 'text', 'offerAmountInr', 'flaggedAbusive', 'participantIds', 'createdAt']) &&
+                         isValidMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/chats/$(chatId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
+                         incoming().participantIds == get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // 5. Safety Reports & Automated Abusive-Language Alerts (Admin Portal)
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       (incoming().type == 'ABUSE_ALERT' || incoming().targetUserId != request.auth.uid) &&
+                       incoming().keys().hasAll([
+                         'type', 'severity', 'reporterId', 'reporterName',
+                         'targetUserId', 'targetUserName', 'reason', 'details',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'type', 'severity', 'reporterId', 'reporterName',
+                         'targetUserId', 'targetUserName', 'adId', 'adTitle', 'chatId',
+                         'reason', 'details', 'flaggedExcerpt', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSafetyReport(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidSafetyReport(incoming()) &&
+                       incoming().type == existing().type &&
+                       incoming().severity == existing().severity &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().reporterName == existing().reporterName &&
+                       incoming().targetUserId == existing().targetUserId &&
+                       incoming().targetUserName == existing().targetUserName &&
+                       incoming().reason == existing().reason &&
+                       incoming().details == existing().details &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().status in ['OPEN', 'WARNED', 'RESOLVED', 'DISMISSED'] &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'adminActionNote', 'reviewedBy', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+  }
+}
